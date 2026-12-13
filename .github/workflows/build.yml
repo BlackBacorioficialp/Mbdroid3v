@@ -1,0 +1,54 @@
+name: Build CSX Recompy Bionic
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout do Código
+      uses: actions/checkout@v4
+
+    - name: Descompactar o Projeto Bionic
+      run: |
+        unzip -q csx-recomp-Bionic.zip
+        echo "--- Arquivos na raiz ---"
+        ls -la
+
+    - name: Instalar Bibliotecas do Sistema (SDL2, Vulkan)
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libsdl2-dev libsdl2-image-dev libsdl2-mixer-dev libsdl2-ttf-dev libvulkan-dev libx11-dev libxext-dev
+
+    - name: Configurar Android NDK e CMake
+      uses: android-actions/setup-android@v3
+      with:
+        packages: 'ndk;25.1.8937393 cmake;3.22.1'
+
+    - name: Compilar o Motor do CSX
+      run: |
+        # A MÁGICA: Encontra a pasta que tem o CMakeLists.txt
+        CSX_DIR=$(find . -name "CMakeLists.txt" -exec dirname {} \; | head -n 1)
+        echo "Entrando na pasta do projeto: $CSX_DIR"
+        cd "$CSX_DIR"
+        
+        mkdir build_android
+        cd build_android
+        
+        cmake .. \
+          -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake \
+          -DANDROID_ABI=arm64-v8a \
+          -DANDROID_PLATFORM=android-21 \
+          -DCMAKE_BUILD_TYPE=Release
+        
+        make -j4
+
+    - name: Fazer Upload da Biblioteca (.so)
+      uses: actions/upload-artifact@v4
+      with:
+        name: CSX-Bionic-Library
+        path: "**/build_android/**/*.so"
