@@ -1,4 +1,4 @@
-name: Build CSX Recompy Bionic
+name: Build CSX Recompy Bionic (v3)
 
 on:
   push:
@@ -13,7 +13,7 @@ jobs:
     - name: Checkout do Código
       uses: actions/checkout@v4
 
-    - name: Descompactar o Projeto (Bionic3)
+    - name: Descompactar o Projeto
       run: |
         unzip -q csx-recomp-Bionic3.zip
         echo "--- Arquivos na raiz ---"
@@ -25,68 +25,49 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
 
-    - name: Configurar Android SDK e NDK
+    - name: Configurar Android SDK e NDK (Versão Atualizada)
       uses: android-actions/setup-android@v3
       with:
-        packages: 'platforms;android-34 build-tools;34.0.0 ndk;25.1.8937393 cmake;3.22.1'
+        # Atualizando para o NDK 27, que é mais compatível com SDL3
+        packages: 'platforms;android-34 build-tools;34.0.0 ndk;27.0.12077973 cmake;3.22.1'
 
-    - name: Instalar TODAS as Bibliotecas do Sistema (A Balada)
+    - name: Instalar Bibliotecas do Sistema
       run: |
         sudo apt-get update
-        sudo apt-get install -y software-properties-common
-        sudo add-apt-repository universe -y
-        sudo apt-get update
-        # Instalando SDL, Vulkan, OpenGL, Áudio, X11 e utilitários
-        sudo apt-get install -y \
-          libsdl2-dev libsdl2-image-dev libsdl2-mixer-dev libsdl2-ttf-dev \
-          libvulkan-dev vulkan-tools \
-          libgl1-mesa-dev libegl1-mesa-dev libgles2-mesa-dev libglu1-mesa-dev \
-          libopenal-dev libpulse-dev libasound2-dev \
-          libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev \
-          libwayland-dev libxkbcommon-dev libudev-dev \
-          pkg-config zip unzip wget
+        sudo apt-get install -y libsdl2-dev libsdl2-image-dev libsdl2-mixer-dev libsdl2-ttf-dev libvulkan-dev libx11-dev libxext-dev libgl1-mesa-dev
 
-    - name: Compilar o Motor do CSX (Biblioteca .so)
+    - name: Compilar o Motor do CSX (Com Flags Corrigidas)
       run: |
-        # Encontra o CMakeLists.txt principal
-        CSX_DIR=$(find . -maxdepth 3 -name "CMakeLists.txt" -exec dirname {} \; | head -n 1)
+        CSX_DIR=$(find . -name "CMakeLists.txt" -exec dirname {} \; | head -n 1)
         echo "Entrando na pasta do projeto: $CSX_DIR"
         cd "$CSX_DIR"
         
         mkdir -p build_android
         cd build_android
         
-        # Configuração do CMake para Android
+        # Flags cruciais para o SDL3 e Android
         cmake .. \
           -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake \
           -DANDROID_ABI=arm64-v8a \
           -DANDROID_PLATFORM=android-24 \
           -DANDROID_STL=c++_shared \
-          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_BUILD_TYPE=Release \
+          -DSDL_STATIC=ON \
+          -DSDL_SHARED=OFF
         
-        # Compila (mostra o erro real se falhar)
         make -j4 VERBOSE=1
 
     - name: Tentar Gerar o APK (Gradle)
-      if: always() # Tenta rodar mesmo se a compilação C++ falhar
+      if: always()
       run: |
-        if [ -d "android" ]; then
-          echo "Pasta android encontrada. Iniciando build do APK..."
-          cd android
+        ANDROID_DIR=$(find . -maxdepth 3 -name "gradlew" -exec dirname {} \; | head -n 1)
+        if [ -n "$ANDROID_DIR" ]; then
+          cd "$ANDROID_DIR"
           chmod +x ./gradlew
           ./gradlew assembleDebug
-        else
-          echo "AVISO: Pasta 'android' com Gradle não encontrada no nível raiz."
-          # Tenta achar a pasta android recursivamente
-          ANDROID_DIR=$(find . -maxdepth 3 -name "gradlew" -exec dirname {} \; | head -n 1)
-          if [ -n "$ANDROID_DIR" ]; then
-             cd "$ANDROID_DIR"
-             chmod +x ./gradlew
-             ./gradlew assembleDebug
-          fi
         fi
 
-    - name: Fazer Upload dos Resultados (.so e .apk)
+    - name: Fazer Upload dos Resultados
       if: always()
       uses: actions/upload-artifact@v4
       with:
